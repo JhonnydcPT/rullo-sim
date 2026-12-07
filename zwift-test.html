@@ -9,29 +9,28 @@ body{font-family:system-ui,"Segoe UI",sans-serif;background:#0f1115;color:#e8eaf
 button{padding:10px 14px;border-radius:8px;border:0;background:#ff7a1a;color:#111;font-weight:600;margin:0 8px 8px 0;font-size:14px}
 button.sec{background:#2a3040;color:#e8eaf0}
 pre{background:#0b0d12;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all;min-height:200px;max-height:60vh;overflow:auto;font-size:13px}
+#btns{font-size:28px;font-weight:700;margin:8px 0}
+.on{color:#3ecf8e}
 </style>
 </head>
 <body>
-<h2>Test controller Zwift via Bluetooth</h2>
-<p>Chiudi Zwift, l'app Wahoo e altre app che usano il controller. Premi <b>Cerca controller</b>, scegli il controller nell'elenco, poi premi i pulsanti del controller. Alla fine usa <b>Copia log</b> e mandamelo.</p>
+<h2>Test controller Zwift via Bluetooth <small style="color:#8a93a6">(versione 3)</small></h2>
+<p>Chiudi Zwift, l'app Wahoo e altre app che usano il controller. Premi <b>Cerca controller</b>, scegli il controller, poi premi i pulsanti. Alla fine usa <b>Copia log</b> e mandamelo.</p>
 <button id="go">Cerca controller</button>
 <button id="copy" class="sec">Copia log</button>
 <button id="clr" class="sec">Pulisci</button>
+<div id="btns">Pulsanti: <span id="bPlus">+</span> <span id="bMinus">−</span></div>
 <pre id="log"></pre>
 <script>
-// Servizi che il sito può leggere. Web Bluetooth non mostra quelli non elencati qui.
-// Servizi candidati: i servizi personalizzati Zwift usano la stessa base UUID,
-// con i primi 8 caratteri variabili (00000001, 00000002, ...).
-const ZWIFT_BASE = '-19ca-4651-86e5-fa29dcdd09d1';
-const CUSTOM = Array.from({ length: 32 }, (_, i) => (i + 1).toString(16).padStart(8, '0') + ZWIFT_BASE);
-const OPTIONAL = [
-  ...CUSTOM,
-  0xfc82, // servizio alternativo Zwift (hardware recente)
-  0x1826, // FTMS (rulli)
-  0x180a, // informazioni dispositivo
-  0x180f, // batteria
-  0x1801  // generic attribute
-];
+// UUID dal progetto open source OpenBikeControl (bikecontrol)
+const ZW_SERVICE_NEW = 0xfc82;
+const ZW_SERVICE_OLD = '00000001-19ca-4651-86e5-fa29dcdd09d1';
+const ZW_ASYNC   = '00000002-19ca-4651-86e5-fa29dcdd09d1'; // notifiche pulsanti
+const ZW_SYNC_RX = '00000003-19ca-4651-86e5-fa29dcdd09d1'; // scrittura comandi
+const ZW_SYNC_TX = '00000004-19ca-4651-86e5-fa29dcdd09d1'; // risposte (indicate)
+const RIDE_ON = [0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e];       // "RideOn"
+
+const OPTIONAL = [ZW_SERVICE_NEW, ZW_SERVICE_OLD, 0x180a, 0x180f];
 const out = document.getElementById('log');
 
 function log(msg) {
@@ -39,44 +38,91 @@ function log(msg) {
   out.textContent += `[${t}] ${msg}\n`;
   out.scrollTop = out.scrollHeight;
 }
+function bytesOf(dv) { return new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength); }
+function hex(b) { return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join(' '); }
 
-function hex(dv) {
-  return Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength))
-    .map(b => b.toString(16).padStart(2, '0')).join(' ');
+// Decodifica i campi varint di un messaggio protobuf semplice
+function protoFields(b, start) {
+  const f = {};
+  let i = start;
+  while (i < b.length) {
+    const key = b[i++], field = key >> 3, wt = key & 7;
+    if (wt !== 0) { f.nonVarint = true; break; }
+    let v = 0, s = 0, x;
+    do { x = b[i++]; v |= (x & 0x7f) << s; s += 7; } while ((x & 0x80) && i < b.length);
+    f[field] = v;
+  }
+  return f;
+}
+
+function onZwiftData(name, dv) {
+  const b = bytesOf(dv);
+  log(`${name}: ${hex(b)}`);
+  if (b.length >= 6 && RIDE_ON.every((v, i) => b[i] === v)) {
+    log('  -> risposta al saluto RideOn ricevuta');
+    return;
+  }
+  if (b[0] === 0x37) {
+    // Click v1: campo 1 = pulsante +, campo 2 = pulsante −; valore 0 = premuto (da verificare)
+    const f = protoFields(b, 1);
+    log(`  -> messaggio pulsanti Click, campi: ${JSON.stringify(f)}`);
+    document.getElementById('bPlus').className = f[1] === 0 ? 'on' : '';
+    document.getElementById('bMinus').className = f[2] === 0 ? 'on' : '';
+  }
+}
+
+async function tryZwiftService(server) {
+  for (const uuid of [ZW_SERVICE_NEW, ZW_SERVICE_OLD]) {
+    let svc;
+    try {
+      svc = await server.getPrimaryService(uuid);
+      log(`SERVIZIO ZWIFT trovato: ${svc.uuid}`);
+    } catch (e) {
+      log(`Servizio ${typeof uuid === 'number' ? '0x' + uuid.toString(16) : uuid} non trovato (${e.name}: ${e.message})`);
+      continue;
+    }
+    const get = async id => {
+      try { return await svc.getCharacteristic(id); }
+      catch (e) { log(`  caratteristica ${id} non trovata (${e.message})`); return null; }
+    };
+    const asyncCh = await get(ZW_ASYNC);
+    const rx = await get(ZW_SYNC_RX);
+    const tx = await get(ZW_SYNC_TX);
+    if (asyncCh) {
+      asyncCh.addEventListener('characteristicvaluechanged', e => onZwiftData('ASYNC', e.target.value));
+      try { await asyncCh.startNotifications(); log('  ASYNC: notifiche attive'); }
+      catch (e) { log('  ASYNC: notifiche fallite (' + e.message + ')'); }
+    }
+    if (tx) {
+      tx.addEventListener('characteristicvaluechanged', e => onZwiftData('SYNC_TX', e.target.value));
+      try { await tx.startNotifications(); log('  SYNC_TX: indicazioni attive'); }
+      catch (e) { log('  SYNC_TX: indicazioni fallite (' + e.message + ')'); }
+    }
+    if (rx) {
+      try {
+        const data = new Uint8Array(RIDE_ON);
+        if (rx.writeValueWithoutResponse) await rx.writeValueWithoutResponse(data);
+        else await rx.writeValue(data);
+        log('  Inviato saluto "RideOn". Ora premi i pulsanti.');
+      } catch (e) { log('  invio RideOn fallito (' + e.message + ')'); }
+    }
+    return true;
+  }
+  return false;
 }
 
 document.getElementById('go').onclick = async () => {
   try {
     if (!navigator.bluetooth) { log('Web Bluetooth non disponibile: usa Chrome o Edge.'); return; }
     const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OPTIONAL });
-    log(`Dispositivo: ${dev.name || '(senza nome)'} id=${dev.id}`);
+    log(`Dispositivo: ${dev.name || '(senza nome)'}`);
     dev.addEventListener('gattserverdisconnected', () => log('DISCONNESSO'));
     const server = await dev.gatt.connect();
     log('Connesso al GATT');
     const services = await server.getPrimaryServices();
-    log(`Servizi visibili: ${services.length}`);
-    for (const s of services) {
-      log(`SERVIZIO ${s.uuid}`);
-      const chars = await s.getCharacteristics();
-      for (const c of chars) {
-        const p = c.properties;
-        const props = Object.keys(p).filter(k => p[k]).join(', ');
-        log(`  CARATTERISTICA ${c.uuid} [${props}]`);
-        if (p.read) {
-          try { log(`    lettura: ${hex(await c.readValue())}`); }
-          catch (e) { log(`    lettura fallita: ${e.message}`); }
-        }
-        if (p.notify || p.indicate) {
-          try {
-            c.addEventListener('characteristicvaluechanged', e =>
-              log(`NOTIFICA ${c.uuid}: ${hex(e.target.value)}`));
-            await c.startNotifications();
-            log('    notifiche attive: premi i pulsanti del controller');
-          } catch (e) { log(`    notifiche fallite: ${e.message}`); }
-        }
-      }
-    }
-    log('Fine elenco. Premi i pulsanti e guarda le NOTIFICHE.');
+    log(`Servizi visibili: ${services.map(s => s.uuid).join(', ')}`);
+    const found = await tryZwiftService(server);
+    if (!found) log('Nessun servizio Zwift accessibile da Chrome.');
   } catch (e) {
     log('ERRORE: ' + e.message);
   }
