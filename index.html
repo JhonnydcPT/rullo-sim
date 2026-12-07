@@ -339,8 +339,8 @@ $('btnStop').addEventListener('click', () => { running = false; status('In pausa
 // ---------- Cambio virtuale ----------
 // La catena resta fissa su un rapporto. L'app simula un rapporto diverso
 // modificando la pendenza inviata al rullo, come il virtual shifting di Zwift.
-const REAR = [11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 23, 25, 28, 32, 34];
-REAR.forEach(r => { const o = document.createElement('option'); o.value = r; o.textContent = r; if (r === 16) o.selected = true; $('rear').appendChild(o); });
+const REAR = [11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 23, 25, 28, 32];   // cassetta Shimano 11-32
+REAR.forEach(r => { const o = document.createElement('option'); o.value = r; o.textContent = r; if (r === 14) o.selected = true; $('rear').appendChild(o); });
 
 // 24 marce virtuali, rapporto da 0.8 (molto agile) a 4.8 (molto duro)
 const VGEARS = Array.from({ length: 24 }, (_, i) => 0.8 * Math.pow(4.8 / 0.8, i / 23));
