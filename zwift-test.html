@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test controller Zwift</title>
+<style>
+body{font-family:system-ui,"Segoe UI",sans-serif;background:#0f1115;color:#e8eaf0;margin:16px;max-width:900px}
+button{padding:10px 14px;border-radius:8px;border:0;background:#ff7a1a;color:#111;font-weight:600;margin:0 8px 8px 0;font-size:14px}
+button.sec{background:#2a3040;color:#e8eaf0}
+pre{background:#0b0d12;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all;min-height:200px;max-height:60vh;overflow:auto;font-size:13px}
+</style>
+</head>
+<body>
+<h2>Test controller Zwift via Bluetooth</h2>
+<p>Chiudi Zwift, l'app Wahoo e altre app che usano il controller. Premi <b>Cerca controller</b>, scegli il controller nell'elenco, poi premi i pulsanti del controller. Alla fine usa <b>Copia log</b> e mandamelo.</p>
+<button id="go">Cerca controller</button>
+<button id="copy" class="sec">Copia log</button>
+<button id="clr" class="sec">Pulisci</button>
+<pre id="log"></pre>
+<script>
+// Servizi che il sito può leggere. Web Bluetooth non mostra quelli non elencati qui.
+const OPTIONAL = [
+  '00000001-19ca-4651-86e5-fa29dcdd09d1', // servizio Zwift Play
+  0x1826, // FTMS (rulli)
+  0x180a, // informazioni dispositivo
+  0x180f, // batteria
+  0x1801  // generic attribute
+];
+const out = document.getElementById('log');
+
+function log(msg) {
+  const t = new Date().toISOString().slice(11, 23);
+  out.textContent += `[${t}] ${msg}\n`;
+  out.scrollTop = out.scrollHeight;
+}
+
+function hex(dv) {
+  return Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength))
+    .map(b => b.toString(16).padStart(2, '0')).join(' ');
+}
+
+document.getElementById('go').onclick = async () => {
+  try {
+    if (!navigator.bluetooth) { log('Web Bluetooth non disponibile: usa Chrome o Edge.'); return; }
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OPTIONAL });
+    log(`Dispositivo: ${dev.name || '(senza nome)'} id=${dev.id}`);
+    dev.addEventListener('gattserverdisconnected', () => log('DISCONNESSO'));
+    const server = await dev.gatt.connect();
+    log('Connesso al GATT');
+    const services = await server.getPrimaryServices();
+    log(`Servizi visibili: ${services.length}`);
+    for (const s of services) {
+      log(`SERVIZIO ${s.uuid}`);
+      const chars = await s.getCharacteristics();
+      for (const c of chars) {
+        const p = c.properties;
+        const props = Object.keys(p).filter(k => p[k]).join(', ');
+        log(`  CARATTERISTICA ${c.uuid} [${props}]`);
+        if (p.read) {
+          try { log(`    lettura: ${hex(await c.readValue())}`); }
+          catch (e) { log(`    lettura fallita: ${e.message}`); }
+        }
+        if (p.notify || p.indicate) {
+          try {
+            c.addEventListener('characteristicvaluechanged', e =>
+              log(`NOTIFICA ${c.uuid}: ${hex(e.target.value)}`));
+            await c.startNotifications();
+            log('    notifiche attive: premi i pulsanti del controller');
+          } catch (e) { log(`    notifiche fallite: ${e.message}`); }
+        }
+      }
+    }
+    log('Fine elenco. Premi i pulsanti e guarda le NOTIFICHE.');
+  } catch (e) {
+    log('ERRORE: ' + e.message);
+  }
+};
+
+document.getElementById('copy').onclick = async () => {
+  await navigator.clipboard.writeText(out.textContent);
+  log('Log copiato negli appunti');
+};
+document.getElementById('clr').onclick = () => { out.textContent = ''; };
+</script>
+</body>
+</html>
