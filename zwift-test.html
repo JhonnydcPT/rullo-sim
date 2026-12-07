@@ -20,8 +20,12 @@ pre{background:#0b0d12;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 <pre id="log"></pre>
 <script>
 // Servizi che il sito può leggere. Web Bluetooth non mostra quelli non elencati qui.
+// Servizi candidati: i servizi personalizzati Zwift usano la stessa base UUID,
+// con i primi 8 caratteri variabili (00000001, 00000002, ...).
+const ZWIFT_BASE = '-19ca-4651-86e5-fa29dcdd09d1';
+const CUSTOM = Array.from({ length: 32 }, (_, i) => (i + 1).toString(16).padStart(8, '0') + ZWIFT_BASE);
 const OPTIONAL = [
-  '00000001-19ca-4651-86e5-fa29dcdd09d1', // servizio Zwift Play
+  ...CUSTOM,
   0x1826, // FTMS (rulli)
   0x180a, // informazioni dispositivo
   0x180f, // batteria
