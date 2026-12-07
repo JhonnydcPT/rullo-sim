@@ -119,8 +119,7 @@ document.getElementById('go').onclick = async () => {
     dev.addEventListener('gattserverdisconnected', () => log('DISCONNESSO'));
     const server = await dev.gatt.connect();
     log('Connesso al GATT');
-    const services = await server.getPrimaryServices();
-    log(`Servizi visibili: ${services.map(s => s.uuid).join(', ')}`);
+    // Niente elenco preliminare: il controller può disconnettersi subito dopo la connessione
     const found = await tryZwiftService(server);
     if (!found) log('Nessun servizio Zwift accessibile da Chrome.');
   } catch (e) {
