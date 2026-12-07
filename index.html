@@ -22,7 +22,9 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}
 .m{background:var(--in);border-radius:10px;padding:10px;text-align:center}
 .m .v{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
 .m .l{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
-canvas{width:100%;height:240px;display:block;background:var(--in);border-radius:10px}
+canvas{width:100%;display:block;background:var(--in);border-radius:10px}
+#map{height:280px}
+#profile{height:190px;margin-top:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .muted{color:var(--mut);font-size:13px}
 #status{font-size:13px;color:var(--mut);margin-left:auto}
@@ -30,6 +32,9 @@ canvas{width:100%;height:240px;display:block;background:var(--in);border-radius:
 .big{font-size:22px;font-weight:700}
 label{font-size:13px;color:var(--mut)}
 button.shift{font-size:40px;width:88px;height:88px;border-radius:16px;line-height:1}
+.stats{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px}
+.stats div{text-align:center}
+.stats .n{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -65,23 +70,30 @@ button.shift{font-size:40px;width:88px;height:88px;border-radius:16px;line-heigh
 
     <h2 style="margin-top:14px">Percorso</h2>
     <div class="row">
+      <select id="circuito"></select>
+    </div>
+    <div class="row">
+      <label>oppure un tuo GPX</label>
       <input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml">
     </div>
     <div class="row">
       <button id="btnStart">Parti dall'inizio</button>
       <button id="btnStop" class="sec">Stop</button>
     </div>
-    <div class="muted" id="routeInfo">Nessun GPX caricato: il rullo girerà senza pendenza.</div>
+    <div class="muted" id="routeInfo">Scegli un circuito o carica un GPX: senza percorso il rullo girerà senza pendenza.</div>
   </section>
 
   <section class="card">
-    <h2>Profilo percorso</h2>
+    <h2>Mappa e profilo</h2>
+    <canvas id="map"></canvas>
     <canvas id="profile"></canvas>
-    <div class="row" style="justify-content:space-between">
-      <div><span class="muted">Pendenza attuale</span><div class="grade" id="grade">0.0%</div></div>
-      <div style="text-align:right"><span class="muted">Altitudine</span><div class="big" id="alt">- m</div>
-      <span class="muted">Mancano</span><div class="big" id="left">-</div></div>
+    <div class="stats">
+      <div><span class="muted">Pendenza</span><div class="n" id="grade">0.0%</div></div>
+      <div><span class="muted">Altitudine</span><div class="n" id="alt">- m</div></div>
+      <div><span class="muted">Giro</span><div class="n" id="lap">-</div></div>
+      <div><span class="muted">Mancano</span><div class="n" id="left">-</div></div>
     </div>
+    <div class="muted" style="margin-top:6px">Profilo: dai 250 m dietro ai 1500 m davanti a te. Colori: blu discesa, verde piano, giallo, arancio, rosso = salita sempre più dura.</div>
   </section>
 
   <section class="card">
@@ -89,28 +101,43 @@ button.shift{font-size:40px;width:88px;height:88px;border-radius:16px;line-heigh
     <div class="row" style="justify-content:center;gap:20px">
       <button id="gDown" class="shift" title="Marcia più leggera">−</button>
       <div style="text-align:center">
-        <div class="grade" id="gearNum">12</div>
+        <div class="grade" id="gearNum">-</div>
         <div class="muted" id="gearInfo">-</div>
       </div>
       <button id="gUp" class="shift" title="Marcia più dura">+</button>
     </div>
-    <div class="muted">Cambia con: pulsanti qui sopra, frecce su/giù, tasti + / −, PagSu / PagGiù, oppure un gamepad Bluetooth (croce direzionale o tasti dorsali). La catena sulla bici resta sempre sullo stesso rapporto.</div>
+    <div class="muted">Cambia con: pulsanti qui sopra, controller Zwift (+ più dura, B più leggera), frecce su/giù, tasti + / −, PagSu / PagGiù, oppure un gamepad Bluetooth. La catena sulla bici resta sempre sullo stesso rapporto.</div>
+  </section>
 
-    <h2 style="margin-top:14px">Impostazioni</h2>
+  <section class="card">
+    <h2>Bici</h2>
     <div class="row">
-      <label>Rapporto fisso sulla bici</label>
-      <select id="front">
-        <option value="34">34</option><option value="36">36</option><option value="39">39</option>
-        <option value="50" selected>50</option><option value="52">52</option><option value="53">53</option>
-      </select>
+      <button id="bikeStrada">Bici da strada</button>
+      <button id="bikeMtb" class="sec">MTB</button>
+    </div>
+    <div class="row">
+      <label>Corone</label>
+      <input id="corone" style="width:110px" title="Denti delle corone, separati da virgola">
+      <label>Ruota (mm)</label>
+      <input id="ruota" type="number" style="width:90px">
+    </div>
+    <div class="row">
+      <label>Pignoni</label>
+      <input id="pignoni" style="width:100%;max-width:420px" title="Denti dei pignoni, separati da virgola">
+    </div>
+    <div class="muted" id="bikeInfo"></div>
+
+    <h2 style="margin-top:14px">Marcia fissa sul rullo</h2>
+    <div class="row">
+      <label>Corona</label><select id="front"></select>
       <span>x</span>
-      <select id="rear"></select>
+      <label>Pignone</label><select id="rear"></select>
     </div>
     <div class="row">
       <label>Peso ciclista + bici (kg)</label>
       <input id="mass" type="number" value="80" min="30" max="200" style="width:80px">
     </div>
-    <div class="muted">Indica la corona e il pignone su cui hai fissato la catena. Usa lo stesso peso impostato nell'app Wahoo, così la resistenza è coerente.</div>
+    <div class="muted">La marcia fissa è quella su cui hai bloccato la catena sulla bici da strada nel rullo. Usa lo stesso peso impostato nell'app Wahoo.</div>
   </section>
 </main>
 
@@ -131,7 +158,7 @@ let dev = null, chCtl = null, connected = false, demo = false;
 let ctlQueue = Promise.resolve();
 let mode = 'sim';           // 'sim' = pendenza dal GPX, 'erg' = potenza fissa
 let ergW = 150;
-let route = null;           // { name, pts:[{lat,lon,ele,d,g}], total, minE, maxE }
+let route = null;           // { name, pts:[{lat,lon,ele,d,g,x,y}], total, laps, lapLen, minE, maxE, bbox }
 let progress = 0;           // metri percorsi sul GPX
 let running = false;
 let lastSentGrade = null;
@@ -139,6 +166,20 @@ let lastTick = Date.now();
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function status(msg) { $('status').textContent = msg; }
+
+// ---------- Impostazioni (salvate nel browser) ----------
+const DEFAULTS = {
+  bike: 'strada',
+  strada: { corone: '34,50', pignoni: '11,12,13,14,16,18,20,22,25,28,32', ruota: 2105 },
+  mtb: { corone: '32', pignoni: '11,13,15,17,19,22,25,28,32,36,42,50', ruota: 2290 },
+  physFront: 50, physRear: 14, mass: 80, circuit: ''
+};
+let settings = JSON.parse(JSON.stringify(DEFAULTS));
+try {
+  const s = JSON.parse(localStorage.getItem('rulloSim') || 'null');
+  if (s) settings = { ...settings, ...s, strada: { ...settings.strada, ...(s.strada || {}) }, mtb: { ...settings.mtb, ...(s.mtb || {}) } };
+} catch (e) { /* impostazioni di default */ }
+function saveSettings() { try { localStorage.setItem('rulloSim', JSON.stringify(settings)); } catch (e) {} }
 
 // ---------- Bluetooth ----------
 async function connectTrainer() {
@@ -244,24 +285,48 @@ function haversine(a, b) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
-function parseGpx(text, name) {
+function parseGpx(text, name, laps) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('file GPX non valido');
   const nodes = [...doc.getElementsByTagName('trkpt')];
   if (!nodes.length) throw new Error('nessun punto di traccia (trkpt) nel file');
-  const pts = [];
-  let d = 0;
+  const raw = [];
   for (const n of nodes) {
     const lat = parseFloat(n.getAttribute('lat')), lon = parseFloat(n.getAttribute('lon'));
     const eEl = n.getElementsByTagName('ele')[0];
-    const ele = eEl ? parseFloat(eEl.textContent) : (pts.length ? pts[pts.length - 1].ele : 0);
-    if (pts.length) d += haversine(pts[pts.length - 1], { lat, lon });
-    pts.push({ lat, lon, ele, d, g: 0 });
+    const ele = eEl ? parseFloat(eEl.textContent) : (raw.length ? raw[raw.length - 1].ele : 0);
+    raw.push({ lat, lon, ele });
   }
-  computeGrades(pts, 25);
+  return buildRoute(raw, name, laps || 1);
+}
+
+// Costruisce il percorso: distanze, pendenze e coordinate per la mappa
+function buildRoute(raw, name, laps) {
+  const pts = [];
+  let d = 0;
+  for (const r of raw) {
+    if (pts.length) d += haversine(pts[pts.length - 1], r);
+    pts.push({ lat: r.lat, lon: r.lon, ele: r.ele, d, g: 0, x: 0, y: 0 });
+  }
+  computeGrades(pts, 40);
+  const total = pts[pts.length - 1].d;
+  const lapLen = total / laps;
+  let lat0 = 0, lon0 = 0;
+  for (const p of pts) { lat0 += p.lat; lon0 += p.lon; }
+  lat0 /= pts.length; lon0 /= pts.length;
+  const kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110574;
+  const bbox = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
   let minE = Infinity, maxE = -Infinity;
-  for (const p of pts) { minE = Math.min(minE, p.ele); maxE = Math.max(maxE, p.ele); }
-  return { name, pts, total: pts[pts.length - 1].d, minE, maxE };
+  for (const p of pts) {
+    p.x = (p.lon - lon0) * kx;
+    p.y = (p.lat - lat0) * ky;
+    minE = Math.min(minE, p.ele); maxE = Math.max(maxE, p.ele);
+    if (p.d <= lapLen * 1.001) {
+      bbox.minX = Math.min(bbox.minX, p.x); bbox.maxX = Math.max(bbox.maxX, p.x);
+      bbox.minY = Math.min(bbox.minY, p.y); bbox.maxY = Math.max(bbox.maxY, p.y);
+    }
+  }
+  return { name, pts, total, laps, lapLen, minE, maxE, bbox };
 }
 
 // Pendenza locale su una finestra di ±win metri (filtra il rumore del GPS)
@@ -290,16 +355,50 @@ function indexAt(dist) {
 
 function gradeAt(dist) { return route ? route.pts[indexAt(dist)].g : 0; }
 
+function setRoute(r) {
+  route = r;
+  progress = 0;
+  running = false;
+  lastSentGrade = null;
+  const lap = r.laps > 1 ? `, ${r.laps} giri da ${(r.lapLen / 1000).toFixed(2)} km` : '';
+  $('routeInfo').textContent = `${r.name}: ${(r.total / 1000).toFixed(2)} km${lap}, quota ${Math.round(r.minE)}-${Math.round(r.maxE)} m. Premi "Parti dall'inizio".`;
+  updateUI();
+}
+
+// Circuiti inclusi nell'app
+const CIRCUITI = [
+  { id: 'gaeta1', nome: 'Circuito GAETA - 1 giro', file: 'percorsi/gaeta_mtb_1giro.gpx', giri: 1 },
+  { id: 'gaeta6', nome: 'Circuito GAETA - 6 giri', file: 'percorsi/gaeta_mtb_6giri.gpx', giri: 6 }
+];
+(function fillCircuits() {
+  const sel = $('circuito');
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '- scegli un circuito -'; sel.appendChild(o0);
+  for (const c of CIRCUITI) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nome; sel.appendChild(o); }
+})();
+
+async function loadCircuit(id) {
+  const c = CIRCUITI.find(x => x.id === id);
+  if (!c) return;
+  try {
+    status('Carico ' + c.nome + '...');
+    const res = await fetch(c.file);
+    if (!res.ok) throw new Error('file non trovato (' + res.status + ')');
+    setRoute(parseGpx(await res.text(), c.nome, c.giri));
+    settings.circuit = id; saveSettings();
+    status('Circuito caricato');
+  } catch (e) {
+    status('Errore circuito: ' + e.message + ' (apri la pagina da un indirizzo web, non da file)');
+  }
+}
+
+$('circuito').addEventListener('change', e => { if (e.target.value) loadCircuit(e.target.value); });
+
 $('gpx').addEventListener('change', async e => {
   const f = e.target.files[0];
   if (!f) return;
   try {
-    route = parseGpx(await f.text(), f.name);
-    progress = 0;
-    running = false;
-    $('routeInfo').textContent = `${f.name}: ${(route.total / 1000).toFixed(2)} km, dislivello ${(route.maxE - route.minE).toFixed(0)} m`;
-    lastSentGrade = null;
-    drawProfile();
+    setRoute(parseGpx(await f.text(), f.name, 1));
+    $('circuito').value = '';
   } catch (err) {
     status('Errore GPX: ' + err.message);
   }
@@ -312,8 +411,8 @@ function setMode(m) {
   $('btnSim').className = m === 'sim' ? '' : 'sec';
   $('btnErg').className = m === 'erg' ? '' : 'sec';
   $('modeInfo').textContent = m === 'sim'
-    ? 'Modalità: simulazione pendenza (la pendenza segue il GPX).'
-    : `Modalità: potenza fissa ${ergW} W (ERG).`;
+    ? 'Modalità: simulazione pendenza (la pendenza segue il percorso e la marcia).'
+    : `Modalità: potenza fissa ${ergW} W (ERG): le marce non hanno effetto.`;
   if (m === 'erg' && connected) sendErgPower(ergW);
 }
 
@@ -330,60 +429,75 @@ $('btnErgSet').addEventListener('click', () => {
   setMode('erg');
 });
 $('btnStart').addEventListener('click', () => {
-  if (!route) { status('Carica prima un file GPX'); return; }
+  if (!route) { status('Scegli prima un circuito o carica un GPX'); return; }
   progress = 0; state.distM = 0; running = true;
   status('In corsa');
 });
 $('btnStop').addEventListener('click', () => { running = false; status('In pausa'); });
 
-// ---------- Cambio virtuale ----------
-// La catena resta fissa su un rapporto. L'app simula un rapporto diverso
+// ---------- Cambio virtuale e bici ----------
+// La catena resta fissa su un rapporto. L'app simula il rapporto scelto
 // modificando la pendenza inviata al rullo, come il virtual shifting di Zwift.
-const REAR = [11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 23, 25, 28, 32];   // cassetta Shimano 11-32
-REAR.forEach(r => { const o = document.createElement('option'); o.value = r; o.textContent = r; if (r === 14) o.selected = true; $('rear').appendChild(o); });
-
-// 24 marce virtuali, rapporto da 0.8 (molto agile) a 4.8 (molto duro)
-const VGEARS = Array.from({ length: 24 }, (_, i) => 0.8 * Math.pow(4.8 / 0.8, i / 23));
-let vGear = 11;
-
+// Le marce disponibili sono quelle reali della bici scelta (strada o MTB).
+const TRAINER_CIRC = 2.105;               // circonferenza ruota che il rullo assume per la velocità (m)
 const G = 9.81, CRR = 0.004, CW = 0.51;   // stessi valori inviati al rullo
 
-function physRatio() { return parseFloat($('front').value) / parseFloat($('rear').value); }
-function gearScale() { return VGEARS[vGear] / physRatio(); }
+let gears = [];                           // [{f, r, ratio}] dalla più leggera alla più dura
+let vGear = 0;
 
-// Velocità "virtuale": quella che avresti su strada con la marcia virtuale
+function parseList(str) {
+  const v = String(str).split(/[ ,;]+/).map(Number).filter(n => n > 0 && isFinite(n));
+  return [...new Set(v)].sort((a, b) => a - b);
+}
+
+function buildGears(keepRatio) {
+  const b = settings[settings.bike];
+  const fronts = parseList(b.corone), rears = parseList(b.pignoni);
+  const all = [];
+  for (const f of fronts) for (const r of rears) all.push({ f, r, ratio: f / r });
+  all.sort((a, c) => a.ratio - c.ratio);
+  gears = all.filter((x, i) => i === 0 || x.ratio / all[i - 1].ratio > 1.015);   // toglie marce quasi uguali
+  if (!gears.length) gears = [{ f: 1, r: 1, ratio: 1 }];
+  // mantiene un rapporto simile a prima; altrimenti parte vicino alla marcia fissa
+  const target = keepRatio || physRatio();
+  let best = 0;
+  gears.forEach((g, i) => { if (Math.abs(g.ratio - target) < Math.abs(gears[best].ratio - target)) best = i; });
+  // se il rapporto di prima è fuori dalla gamma di questa bici, parte da una marcia media
+  const fuori = target > gears[gears.length - 1].ratio * 1.02 || target < gears[0].ratio / 1.02;
+  vGear = fuori ? Math.round((gears.length - 1) * 0.55) : best;
+}
+
+function physRatio() { return (settings.physFront || 50) / (settings.physRear || 14); }
+
+// Fattore k = (rapporto virtuale x ruota virtuale) / (rapporto fisico x ruota assunta dal rullo)
+function gearScale() {
+  const circV = (settings[settings.bike].ruota || 2105) / 1000;
+  return (gears[vGear].ratio * circV) / (physRatio() * TRAINER_CIRC);
+}
+
+// Velocità "virtuale": quella che avresti su strada con la marcia scelta
 function virtualSpeed() { return mode === 'sim' ? state.speed * gearScale() : state.speed; }
 
 // Pendenza da mandare al rullo perché la fatica sui pedali sia quella della marcia virtuale.
-// Su strada: forza alla ruota Fv = m*g*(pendenza + crr) + 0.5*cw*vv^2 (cw FTMS = densità aria * Cd * A),
-// coppia ai pedali = Fv*r*rapportoVirtuale.
-// Sul rullo la coppia è Ft*r*rapportoFisico, quindi serve Ft = Fv * s (s = rapportoVirtuale / rapportoFisico).
+// Su strada: forza alla ruota Fv = m*g*(pendenza + crr) + 0.5*cw*vv^2, coppia ai pedali = Fv*r*rapporto.
+// Sul rullo serve quindi Ft = Fv * k (k = fattore marcia), con velocità vv = vp * k.
 function trainerGrade(gradePct, vpKmh) {
-  const m = parseFloat($('mass').value) || 80;
-  const s = gearScale();
-  const vp = vpKmh / 3.6, vv = vp * s;
+  const m = settings.mass || 80;
+  const k = gearScale();
+  const vp = vpKmh / 3.6, vv = vp * k;
   const Fv = m * G * (gradePct / 100 + CRR) + 0.5 * CW * vv * vv;
-  const Ft = s * Fv;
+  const Ft = k * Fv;
   return ((Ft - 0.5 * CW * vp * vp) / (m * G) - CRR) * 100;
 }
 
-function equivalentGear(r) {
-  let best = null;
-  for (const f of [34, 50]) for (const c of REAR) {
-    const err = Math.abs(f / c - r);
-    if (!best || err < best.err) best = { f, c, err };
-  }
-  return `${best.f}x${best.c}`;
-}
-
 function updateGearUI() {
-  $('gearNum').textContent = vGear + 1;
-  const r = VGEARS[vGear];
-  $('gearInfo').textContent = `rapporto ${r.toFixed(2)} ≈ ${equivalentGear(r)}`;
+  const g = gears[vGear];
+  $('gearNum').textContent = `${vGear + 1}/${gears.length}`;
+  $('gearInfo').textContent = `${g.f}x${g.r}  ·  rapporto ${g.ratio.toFixed(2)}  ·  ${settings.bike === 'mtb' ? 'MTB' : 'bici da strada'}`;
 }
 
 function shift(d) {
-  const n = Math.max(0, Math.min(VGEARS.length - 1, vGear + d));
+  const n = Math.max(0, Math.min(gears.length - 1, vGear + d));
   if (n === vGear) return;
   vGear = n;
   updateGearUI();
@@ -392,8 +506,6 @@ function shift(d) {
 
 $('gUp').addEventListener('click', () => shift(1));
 $('gDown').addEventListener('click', () => shift(-1));
-$('front').addEventListener('change', () => applySim(true));
-$('rear').addEventListener('change', () => applySim(true));
 
 document.addEventListener('keydown', e => {
   const t = e.target.tagName;
@@ -418,6 +530,62 @@ function pollPads() {
   requestAnimationFrame(pollPads);
 }
 requestAnimationFrame(pollPads);
+
+// ---------- Scelta bici e impostazioni ----------
+function fillPhysical() {
+  const fronts = parseList(settings.strada.corone), rears = parseList(settings.strada.pignoni);
+  if (!fronts.includes(settings.physFront)) fronts.push(settings.physFront);
+  if (!rears.includes(settings.physRear)) rears.push(settings.physRear);
+  fronts.sort((a, b) => a - b); rears.sort((a, b) => a - b);
+  const fill = (id, list, val) => {
+    const sel = $(id); sel.innerHTML = '';
+    for (const n of list) { const o = document.createElement('option'); o.value = n; o.textContent = n; if (n === val) o.selected = true; sel.appendChild(o); }
+  };
+  fill('front', fronts, settings.physFront);
+  fill('rear', rears, settings.physRear);
+}
+
+function showBike() {
+  const b = settings[settings.bike];
+  $('bikeStrada').className = settings.bike === 'strada' ? '' : 'sec';
+  $('bikeMtb').className = settings.bike === 'mtb' ? '' : 'sec';
+  $('corone').value = b.corone;
+  $('pignoni').value = b.pignoni;
+  $('ruota').value = b.ruota;
+  $('bikeInfo').textContent = settings.bike === 'mtb'
+    ? 'MTB: cassetta SRAM PG-1210 Eagle 11-50 (12 velocità). Controlla la corona (qui 32) e la misura della ruota.'
+    : 'Bici da strada: controlla corone e pignoni, sono quelli della tua bici.';
+  $('mass').value = settings.mass;
+}
+
+function selectBike(name) {
+  const old = gears.length ? gears[vGear].ratio : null;
+  settings.bike = name;
+  saveSettings();
+  showBike();
+  buildGears(old);
+  updateGearUI();
+  applySim(true);
+}
+
+function onBikeEdit() {
+  const b = settings[settings.bike];
+  b.corone = $('corone').value;
+  b.pignoni = $('pignoni').value;
+  b.ruota = parseFloat($('ruota').value) || b.ruota;
+  saveSettings();
+  if (settings.bike === 'strada') fillPhysical();
+  buildGears(gears.length ? gears[vGear].ratio : null);
+  updateGearUI();
+  applySim(true);
+}
+
+$('bikeStrada').addEventListener('click', () => selectBike('strada'));
+$('bikeMtb').addEventListener('click', () => selectBike('mtb'));
+['corone', 'pignoni', 'ruota'].forEach(id => $(id).addEventListener('change', onBikeEdit));
+$('front').addEventListener('change', () => { settings.physFront = +$('front').value; saveSettings(); applySim(true); });
+$('rear').addEventListener('change', () => { settings.physRear = +$('rear').value; saveSettings(); applySim(true); });
+$('mass').addEventListener('change', () => { settings.mass = parseFloat($('mass').value) || 80; saveSettings(); applySim(true); });
 
 // ---------- Controller Zwift Click ----------
 // Controller destro: + = marcia più dura, B = marcia più leggera.
@@ -518,43 +686,112 @@ function applySim(force) {
   }
 }
 
-// Profilo altimetrico
-function drawProfile() {
-  const c = $('profile');
+// ---------- Disegno: mappa e profilo ----------
+function setupCanvas(c) {
   const dpr = window.devicePixelRatio || 1;
   const W = c.width = Math.round(c.clientWidth * dpr);
   const H = c.height = Math.round(c.clientHeight * dpr);
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, W, H);
-  if (!route) {
-    ctx.fillStyle = '#8a93a6';
-    ctx.font = `${14 * dpr}px system-ui`;
-    ctx.fillText('Carica un file GPX per vedere il profilo', 16 * dpr, 30 * dpr);
-    return;
+  return { ctx, W, H, dpr };
+}
+
+function gradeColor(g) {
+  if (g < -1) return '#3b82f6';
+  if (g < 2) return '#3ecf8e';
+  if (g < 5) return '#d9d43a';
+  if (g < 8) return '#ff9f1a';
+  if (g < 12) return '#ff5c3a';
+  return '#b3202a';
+}
+
+function emptyText(ctx, dpr, text) {
+  ctx.fillStyle = '#8a93a6';
+  ctx.font = `${14 * dpr}px system-ui`;
+  ctx.fillText(text, 16 * dpr, 30 * dpr);
+}
+
+// Mappa del circuito: una sola volta il giro, con il tratto già percorso del giro in corso
+function drawMap() {
+  const { ctx, W, H, dpr } = setupCanvas($('map'));
+  if (!route) { emptyText(ctx, dpr, 'Scegli un circuito per vedere la mappa'); return; }
+  const bb = route.bbox, pad = 22 * dpr;
+  const bw = (bb.maxX - bb.minX) || 1, bh = (bb.maxY - bb.minY) || 1;
+  const sc = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+  const ox = (W - bw * sc) / 2, oy = (H - bh * sc) / 2;
+  const X = p => ox + (p.x - bb.minX) * sc;
+  const Y = p => H - (oy + (p.y - bb.minY) * sc);
+  const pts = route.pts;
+  const lapEnd = indexAt(route.lapLen);
+
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= lapEnd; i++) i ? ctx.lineTo(X(pts[i]), Y(pts[i])) : ctx.moveTo(X(pts[i]), Y(pts[i]));
+  ctx.strokeStyle = '#3a4256'; ctx.lineWidth = 6 * dpr; ctx.stroke();
+
+  // tratto già fatto nel giro in corso
+  const lapStart = Math.min(Math.floor(progress / route.lapLen), route.laps - 1) * route.lapLen;
+  const i0 = indexAt(lapStart), i1 = indexAt(progress);
+  if (i1 > i0) {
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) i > i0 ? ctx.lineTo(X(pts[i]), Y(pts[i])) : ctx.moveTo(X(pts[i]), Y(pts[i]));
+    ctx.strokeStyle = '#ff7a1a'; ctx.lineWidth = 6 * dpr; ctx.stroke();
   }
-  const pad = 10 * dpr;
-  const x = d => pad + d / route.total * (W - 2 * pad);
-  const span = (route.maxE - route.minE) || 1;
-  const y = e => H - pad - (e - route.minE) / span * (H - 2 * pad);
-  const p = route.pts;
-  ctx.beginPath();
-  ctx.moveTo(x(0), H - pad);
-  p.forEach(q => ctx.lineTo(x(q.d), y(q.ele)));
-  ctx.lineTo(x(route.total), H - pad);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(255,122,26,.30)';
-  ctx.fill();
-  ctx.beginPath();
-  p.forEach((q, i) => i ? ctx.lineTo(x(q.d), y(q.ele)) : ctx.moveTo(x(q.d), y(q.ele)));
-  ctx.strokeStyle = '#ff7a1a';
-  ctx.lineWidth = 2 * dpr;
-  ctx.stroke();
+
+  // partenza
+  ctx.beginPath(); ctx.arc(X(pts[0]), Y(pts[0]), 6 * dpr, 0, Math.PI * 2);
+  ctx.fillStyle = '#e8eaf0'; ctx.fill();
+
   // posizione attuale
-  const cur = p[indexAt(progress)];
+  const cur = pts[i1];
+  ctx.beginPath(); ctx.arc(X(cur), Y(cur), 9 * dpr, 0, Math.PI * 2);
+  ctx.fillStyle = '#3ecf8e'; ctx.fill();
+  ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#0b0d12'; ctx.stroke();
+}
+
+// Profilo che scorre: 250 m dietro e 1500 m davanti, colorato per pendenza
+function drawProfile() {
+  const { ctx, W, H, dpr } = setupCanvas($('profile'));
+  if (!route) { emptyText(ctx, dpr, 'Il profilo comparirà qui'); return; }
+  const back = 250, ahead = 1500;
+  const d0 = progress - back, d1 = progress + ahead;
+  const pts = route.pts;
+  const a = indexAt(Math.max(0, d0)), b = Math.min(pts.length - 1, indexAt(Math.min(route.total, d1)) + 1);
+  let minE = Infinity, maxE = -Infinity;
+  for (let i = a; i <= b; i++) { minE = Math.min(minE, pts[i].ele); maxE = Math.max(maxE, pts[i].ele); }
+  if (maxE - minE < 25) { const mid = (maxE + minE) / 2; minE = mid - 12.5; maxE = mid + 12.5; }
+  const padX = 8 * dpr, padT = 14 * dpr, padB = 18 * dpr;
+  const X = d => padX + (d - d0) / (d1 - d0) * (W - 2 * padX);
+  const Y = e => H - padB - (e - minE) / (maxE - minE) * (H - padT - padB);
+  const base = H - padB;
+
+  for (let i = a; i < b; i++) {
+    const p = pts[i], q = pts[i + 1];
+    ctx.beginPath();
+    ctx.moveTo(X(p.d), base); ctx.lineTo(X(p.d), Y(p.ele));
+    ctx.lineTo(X(q.d), Y(q.ele)); ctx.lineTo(X(q.d), base);
+    ctx.closePath();
+    ctx.fillStyle = gradeColor(p.g);
+    ctx.fill();
+  }
   ctx.beginPath();
-  ctx.arc(x(cur.d), y(cur.ele), 6 * dpr, 0, Math.PI * 2);
-  ctx.fillStyle = '#3ecf8e';
-  ctx.fill();
+  for (let i = a; i <= b; i++) i > a ? ctx.lineTo(X(pts[i].d), Y(pts[i].ele)) : ctx.moveTo(X(pts[i].d), Y(pts[i].ele));
+  ctx.strokeStyle = '#e8eaf0'; ctx.lineWidth = 2 * dpr; ctx.stroke();
+
+  // tacche ogni 250 m davanti a te
+  ctx.fillStyle = '#8a93a6'; ctx.font = `${11 * dpr}px system-ui`; ctx.textAlign = 'center';
+  for (let m = 250; m <= ahead; m += 250) {
+    if (progress + m > route.total) break;
+    ctx.fillRect(X(progress + m), base, 1 * dpr, 5 * dpr);
+    ctx.fillText(m >= 1000 ? (m / 1000) + ' km' : m + ' m', X(progress + m), H - 3 * dpr);
+  }
+
+  // tu
+  const cur = pts[indexAt(progress)];
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(X(progress), padT, 2 * dpr, base - padT);
+  ctx.beginPath(); ctx.arc(X(progress), Y(cur.ele), 7 * dpr, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#0b0d12'; ctx.stroke();
 }
 
 function updateUI() {
@@ -569,12 +806,16 @@ function updateUI() {
     const cur = route.pts[indexAt(progress)];
     $('alt').textContent = Math.round(cur.ele) + ' m';
     $('left').textContent = Math.max(0, (route.total - progress) / 1000).toFixed(2) + ' km';
+    const lap = Math.min(Math.floor(progress / route.lapLen) + 1, route.laps);
+    $('lap').textContent = route.laps > 1 ? `${lap}/${route.laps}` : '1';
   }
   updateGearUI();
+  drawMap();
   drawProfile();
 }
 
-// ---------- Ciclo principale (1 volta al secondo) ----------
+// ---------- Ciclo principale (4 volte al secondo; la pendenza va al rullo 1 volta al secondo) ----------
+let tickN = 0;
 setInterval(() => {
   const now = Date.now();
   const dt = (now - lastTick) / 1000;
@@ -584,9 +825,9 @@ setInterval(() => {
     // Demo: potenza e velocità finte, per provare l'interfaccia
     const g = gradeAt(progress);
     state.power = mode === 'erg' ? ergW : 180 + 6 * Math.max(0, g);
-    state.cadence = 88 + Math.sin(now / 4000) * 3;
-    // velocità "fisica" del rullo: quella virtuale divisa per il fattore marcia
-    state.speed = Math.max(5, 32 - g * 1.2) / (mode === 'sim' ? gearScale() : 1);
+    state.cadence = Math.max(50, 88 - Math.max(0, g) * 2.5 + Math.sin(now / 4000) * 3);
+    // velocità "fisica" del rullo dalla cadenza e dal rapporto fisso: la marcia virtuale la scala
+    state.speed = state.cadence * physRatio() * TRAINER_CIRC * 0.06;
   }
 
   if (running && route) {
@@ -595,12 +836,19 @@ setInterval(() => {
   }
   state.elapsed += running ? dt : 0;
 
-  applySim(false);
+  if (++tickN % 4 === 0) applySim(false);
   updateUI();
-}, 1000);
+}, 250);
 
-window.addEventListener('resize', drawProfile);
+window.addEventListener('resize', updateUI);
+
+// ---------- Avvio ----------
+fillPhysical();
+showBike();
+buildGears(null);
+setMode('sim');
 updateUI();
+if (settings.circuit) { $('circuito').value = settings.circuit; loadCircuit(settings.circuit); }
 </script>
 </body>
 </html>
