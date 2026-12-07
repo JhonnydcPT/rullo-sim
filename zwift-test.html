@@ -14,8 +14,8 @@ pre{background:#0b0d12;padding:12px;border-radius:8px;white-space:pre-wrap;word-
 </style>
 </head>
 <body>
-<h2>Test controller Zwift via Bluetooth <small style="color:#8a93a6">(versione 4)</small></h2>
-<p>Chiudi Zwift, l'app Wahoo e altre app che usano i controller. Premi <b>Cerca controller</b> e scegli un controller. Ripeti per il secondo controller (il bottone resta disponibile). Poi premi i pulsanti. Alla fine usa <b>Copia log</b> e mandamelo.</p>
+<h2>Test controller Zwift via Bluetooth <small style="color:#8a93a6">(versione 5)</small></h2>
+<p>Chiudi Zwift, l'app Wahoo e altre app che usano i controller. Premi <b>Cerca controller</b> e scegli un controller. Ripeti per il secondo controller. Poi premi i pulsanti. Alla fine usa <b>Copia log</b> e mandamelo.</p>
 <button id="go">Cerca controller</button>
 <button id="copy" class="sec">Copia log</button>
 <button id="clr" class="sec">Pulisci</button>
@@ -30,12 +30,12 @@ const ZW_SYNC_RX = '00000003-19ca-4651-86e5-fa29dcdd09d1'; // scrittura comandi
 const ZW_SYNC_TX = '00000004-19ca-4651-86e5-fa29dcdd09d1'; // risposte (indicate)
 const RIDE_ON = [0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e];       // "RideOn"
 
-const OPTIONAL = [ZW_SERVICE_NEW, ZW_SERVICE_OLD, 0x180a, 0x180f];
+const OPTIONAL = [ZW_SERVICE_NEW, ZW_SERVICE_OLD];
 const out = document.getElementById('log');
-const lastMaps = {};    // ultima mappa pulsanti per controller
+const lastMaps = {};
 let count = 0;
 
-// Bit della mappa pulsanti (dal progetto OpenBikeControl, RideButtonMask). Bit a 0 = premuto.
+// Bit della mappa pulsanti (RideButtonMask). Bit a 0 = premuto.
 const BTN = {
   0x1: 'sinistra', 0x2: 'su', 0x4: 'destra', 0x8: 'giù', 0x10: 'A', 0x20: 'B', 0x40: 'Y', 0x80: 'Z',
   0x100: 'MENO (-)', 0x200: 'giù sinistra', 0x400: 'power-up sinistra', 0x800: 'on/off sinistra',
@@ -49,8 +49,8 @@ function log(msg) {
 }
 function bytesOf(dv) { return new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength); }
 function hex(b) { return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join(' '); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// Legge il campo varint 1 (tag 0x08) della mappa pulsanti
 function decodeRideMap(b) {
   if (b.length < 3 || b[1] !== 0x08) return null;
   let v = 0, mul = 1, i = 2;
@@ -63,7 +63,6 @@ function decodeRideMap(b) {
   return v;
 }
 
-// Protobuf semplice (solo varint) per il tipo 0x37 del Click v1
 function protoFields(b, start) {
   const f = {};
   let i = start;
@@ -83,9 +82,8 @@ function setIndicator(id, pressed) {
 
 function onZwiftData(name, dv) {
   const b = bytesOf(dv);
-  log(`${name}: ${hex(b)}`);
   if (b.length >= 6 && RIDE_ON.every((v, i) => b[i] === v)) {
-    log(`  -> risposta al saluto RideOn (${name})`);
+    log(`${name}: risposta al saluto RideOn (${hex(b)})`);
     return;
   }
   if (b[0] === 0x23) {
@@ -95,7 +93,7 @@ function onZwiftData(name, dv) {
     const changed = (prev ^ m) & 0xFFFF;
     if (changed) {
       const premuti = Object.entries(BTN).filter(([bit]) => (m & Number(bit)) === 0).map(([, n]) => n);
-      log(`  -> ${name}: pulsanti premuti ora: ${premuti.join(', ') || 'nessuno'}`);
+      log(`${name}: pulsanti premuti ora: ${premuti.join(', ') || 'nessuno'} (${hex(b)})`);
       if (changed & 0x1000) setIndicator('bPlus', (m & 0x1000) === 0);
       if (changed & 0x100) setIndicator('bMinus', (m & 0x100) === 0);
     }
@@ -104,67 +102,67 @@ function onZwiftData(name, dv) {
   }
   if (b[0] === 0x37) {
     const f = protoFields(b, 1);
-    log(`  -> messaggio pulsanti Click v1, campi: ${JSON.stringify(f)}`);
+    log(`${name}: messaggio pulsanti Click v1 ${JSON.stringify(f)}`);
     setIndicator('bPlus', f[1] === 0);
     setIndicator('bMinus', f[2] === 0);
+    return;
   }
+  log(`${name}: ${hex(b)}`);
 }
 
-async function tryZwiftService(server, label) {
+// Connessione rapida: servizio, caratteristiche e saluto nel minor tempo possibile
+async function setupZwift(server, label) {
+  let svc = null;
   for (const uuid of [ZW_SERVICE_NEW, ZW_SERVICE_OLD]) {
-    let svc;
-    try {
-      svc = await server.getPrimaryService(uuid);
-      log(`${label}: servizio Zwift trovato (${svc.uuid})`);
-    } catch (e) {
-      log(`${label}: servizio ${typeof uuid === 'number' ? '0x' + uuid.toString(16) : uuid} non trovato (${e.message})`);
-      continue;
-    }
-    const get = async id => {
-      try { return await svc.getCharacteristic(id); }
-      catch (e) { log(`  ${label}: caratteristica ${id} non trovata (${e.message})`); return null; }
-    };
-    const asyncCh = await get(ZW_ASYNC);
-    const rx = await get(ZW_SYNC_RX);
-    const tx = await get(ZW_SYNC_TX);
-    if (asyncCh) {
-      asyncCh.addEventListener('characteristicvaluechanged', e => onZwiftData(`${label} ASYNC`, e.target.value));
-      try { await asyncCh.startNotifications(); log(`  ${label}: ASYNC attivo`); }
-      catch (e) { log(`  ${label}: ASYNC fallito (${e.message})`); }
-    }
-    if (tx) {
-      tx.addEventListener('characteristicvaluechanged', e => onZwiftData(`${label} SYNC_TX`, e.target.value));
-      try { await tx.startNotifications(); log(`  ${label}: SYNC_TX attivo`); }
-      catch (e) { log(`  ${label}: SYNC_TX fallito (${e.message})`); }
-    }
-    if (rx) {
-      try {
-        const data = new Uint8Array(RIDE_ON);
-        if (rx.writeValueWithoutResponse) await rx.writeValueWithoutResponse(data);
-        else await rx.writeValue(data);
-        log(`  ${label}: inviato saluto "RideOn". Ora premi i pulsanti.`);
-      } catch (e) { log(`  ${label}: invio RideOn fallito (${e.message})`); }
-    }
-    return true;
+    try { svc = await server.getPrimaryService(uuid); break; }
+    catch (e) { if (!server.connected) throw e; }
   }
-  return false;
+  if (!svc) throw new Error('servizio Zwift non trovato');
+  log(`${label}: servizio ${svc.uuid} trovato`);
+
+  const [asyncCh, txCh, rxCh] = await Promise.all([
+    svc.getCharacteristic(ZW_ASYNC),
+    svc.getCharacteristic(ZW_SYNC_TX),
+    svc.getCharacteristic(ZW_SYNC_RX)
+  ]);
+
+  asyncCh.addEventListener('characteristicvaluechanged', e => onZwiftData(`${label} ASYNC`, e.target.value));
+  txCh.addEventListener('characteristicvaluechanged', e => onZwiftData(`${label} SYNC_TX`, e.target.value));
+  await asyncCh.startNotifications();
+  await txCh.startNotifications();
+  log(`${label}: notifiche attive, invio saluto RideOn`);
+
+  const data = new Uint8Array(RIDE_ON);
+  if (rxCh.writeValueWithoutResponse) await rxCh.writeValueWithoutResponse(data);
+  else await rxCh.writeValue(data);
+  log(`${label}: saluto inviato. Ora premi i pulsanti.`);
 }
 
 document.getElementById('go').onclick = async () => {
+  if (!navigator.bluetooth) { log('Web Bluetooth non disponibile: usa Chrome o Edge.'); return; }
+  let dev;
   try {
-    if (!navigator.bluetooth) { log('Web Bluetooth non disponibile: usa Chrome o Edge.'); return; }
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OPTIONAL });
-    count += 1;
-    const label = `Controller ${count} (${dev.name || 'senza nome'})`;
-    log(`${label} selezionato`);
-    dev.addEventListener('gattserverdisconnected', () => log(`${label}: DISCONNESSO`));
-    const server = await dev.gatt.connect();
-    log(`${label}: connesso`);
-    const found = await tryZwiftService(server, label);
-    if (!found) log(`${label}: nessun servizio Zwift accessibile da Chrome.`);
-  } catch (e) {
-    log('ERRORE: ' + e.message);
+    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OPTIONAL });
+  } catch (e) { log('Selezione annullata: ' + e.message); return; }
+  count += 1;
+  const label = `Controller ${count} (${dev.name || 'senza nome'})`;
+  log(`${label} selezionato`);
+  dev.addEventListener('gattserverdisconnected', () => log(`${label}: DISCONNESSO`));
+
+  // Fino a 3 tentativi: il controller a volte cade durante la prima connessione
+  for (let tentativo = 1; tentativo <= 3; tentativo++) {
+    try {
+      log(`${label}: tentativo ${tentativo}`);
+      const server = await dev.gatt.connect();
+      await setupZwift(server, label);
+      return;
+    } catch (e) {
+      log(`${label}: tentativo ${tentativo} fallito (${e.message})`);
+      try { dev.gatt.disconnect(); } catch (_) {}
+      await sleep(1500);
+    }
   }
+  log(`${label}: non è stato possibile collegarlo. Riprova o riaccendi il controller.`);
 };
 
 document.getElementById('copy').onclick = async () => {
