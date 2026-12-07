@@ -36,6 +36,7 @@ button.shift{font-size:40px;width:88px;height:88px;border-radius:16px;line-heigh
 <header>
   <h1>Rullo Sim</h1>
   <button id="btnConnect">Collega KICKR CORE 2</button>
+  <button id="btnZwift" class="sec">Collega controller Zwift</button>
   <button id="btnDemo" class="sec">Demo (senza rullo)</button>
   <span id="status">Non collegato</span>
 </header>
@@ -417,6 +418,95 @@ function pollPads() {
   requestAnimationFrame(pollPads);
 }
 requestAnimationFrame(pollPads);
+
+// ---------- Controller Zwift Click ----------
+// Controller destro: + = marcia più dura, B = marcia più leggera.
+// (Se colleghi anche il sinistro, − = marcia più leggera.)
+const ZW_SVC_NEW = 0xfc82;
+const ZW_SVC_OLD = '00000001-19ca-4651-86e5-fa29dcdd09d1';
+const ZW_ASYNC = '00000002-19ca-4651-86e5-fa29dcdd09d1';
+const ZW_SYNC_RX = '00000003-19ca-4651-86e5-fa29dcdd09d1';
+const ZW_SYNC_TX = '00000004-19ca-4651-86e5-fa29dcdd09d1';
+const ZW_RIDE_ON = [0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e];   // "RideOn"
+const ZW_PLUS = 0x1000, ZW_MINUS = 0x100, ZW_B = 0x20;
+const zwiftPrev = {};   // pulsanti premuti per controller (bit a 1 = premuto)
+
+function decodeRideMap(b) {
+  if (b.length < 3 || b[1] !== 0x08) return null;
+  let v = 0, mul = 1, i = 2;
+  while (i < b.length) {
+    const x = b[i++];
+    v += (x & 0x7f) * mul;
+    mul *= 128;
+    if (!(x & 0x80)) break;
+  }
+  return v;
+}
+
+function onZwiftMessage(id, dv) {
+  const b = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+  if (b[0] !== 0x23) return;                    // 0x23 = stato pulsanti
+  const m = decodeRideMap(b);
+  if (m === null) return;
+  const now = (~m) & 0xFFFF;                    // nella mappa un bit a 0 significa premuto
+  const newly = now & ~(zwiftPrev[id] || 0);    // pulsanti appena premuti
+  zwiftPrev[id] = now;
+  if (newly & ZW_PLUS) shift(1);
+  if (newly & (ZW_B | ZW_MINUS)) shift(-1);
+}
+
+async function setupZwiftController(server, id) {
+  let svc = null;
+  for (const uuid of [ZW_SVC_NEW, ZW_SVC_OLD]) {
+    try { svc = await server.getPrimaryService(uuid); break; }
+    catch (e) { if (!server.connected) throw e; }
+  }
+  if (!svc) throw new Error('servizio Zwift non trovato');
+  const [asyncCh, txCh, rxCh] = await Promise.all([
+    svc.getCharacteristic(ZW_ASYNC), svc.getCharacteristic(ZW_SYNC_TX), svc.getCharacteristic(ZW_SYNC_RX)
+  ]);
+  asyncCh.addEventListener('characteristicvaluechanged', e => onZwiftMessage(id, e.target.value));
+  await asyncCh.startNotifications();
+  await txCh.startNotifications();
+  const hello = new Uint8Array(ZW_RIDE_ON);
+  if (rxCh.writeValueWithoutResponse) await rxCh.writeValueWithoutResponse(hello);
+  else await rxCh.writeValue(hello);
+}
+
+// Collega il controller con fino a 3 tentativi; se cade durante la corsa riprova da solo
+async function connectZwiftController(dev, id, tentativi) {
+  for (let i = 1; i <= tentativi; i++) {
+    try {
+      const server = await dev.gatt.connect();
+      await setupZwiftController(server, id);
+      zwiftPrev[id] = 0;
+      $('btnZwift').textContent = 'Controller Zwift collegato';
+      return true;
+    } catch (e) {
+      try { dev.gatt.disconnect(); } catch (_) {}
+      await sleep(1500);
+    }
+  }
+  return false;
+}
+
+let zwiftCount = 0;
+$('btnZwift').addEventListener('click', async () => {
+  if (!navigator.bluetooth) { status('Bluetooth web non disponibile: usa Chrome o Edge.'); return; }
+  let dev;
+  try {
+    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [ZW_SVC_NEW, ZW_SVC_OLD] });
+  } catch (e) { return; }
+  const id = 'zwift' + (++zwiftCount);
+  $('btnZwift').textContent = 'Collego il controller...';
+  dev.addEventListener('gattserverdisconnected', async () => {
+    $('btnZwift').textContent = 'Controller scollegato, riprovo...';
+    const ok = await connectZwiftController(dev, id, 5);
+    if (!ok) $('btnZwift').textContent = 'Collega controller Zwift';
+  });
+  const ok = await connectZwiftController(dev, id, 3);
+  if (!ok) { $('btnZwift').textContent = 'Collega controller Zwift'; status('Controller Zwift non collegato: riprova'); }
+});
 
 // Invia al rullo la pendenza corretta per la marcia virtuale
 function applySim(force) {
