@@ -55,11 +55,44 @@ function protoFields(b, start) {
   return f;
 }
 
+// Bit della mappa pulsanti (dal progetto OpenBikeControl, RideButtonMask)
+const BTN = {
+  0x1: 'sinistra', 0x2: 'su', 0x4: 'destra', 0x8: 'giù', 0x10: 'A', 0x20: 'B', 0x40: 'Y', 0x80: 'Z',
+  0x100: 'MENO (-)', 0x200: 'giù sinistra', 0x400: 'power-up sinistra', 0x800: 'on/off sinistra',
+  0x1000: 'PIÙ (+)', 0x2000: 'giù destra', 0x4000: 'power-up destra', 0x8000: 'on/off destra'
+};
+let lastMap = null;
+
+// Legge il campo varint 1 (tag 0x08) della mappa pulsanti
+function decodeRideMap(b) {
+  if (b.length < 3 || b[1] !== 0x08) return null;
+  let v = 0, mul = 1, i = 2;
+  while (i < b.length) {
+    const x = b[i++];
+    v += (x & 0x7f) * mul;
+    mul *= 128;
+    if (!(x & 0x80)) break;
+  }
+  return v;
+}
+
 function onZwiftData(name, dv) {
   const b = bytesOf(dv);
   log(`${name}: ${hex(b)}`);
   if (b.length >= 6 && RIDE_ON.every((v, i) => b[i] === v)) {
     log('  -> risposta al saluto RideOn ricevuta');
+    return;
+  }
+  if (b[0] === 0x23) {
+    // Messaggio pulsanti (tipo 0x23): campo 1 = mappa dei pulsanti, bit a 0 = premuto
+    const m = decodeRideMap(b);
+    if (m !== null && m !== lastMap) {
+      const premuti = Object.entries(BTN).filter(([bit]) => (m & Number(bit)) === 0).map(([, n]) => n);
+      log(`  -> pulsanti premuti: ${premuti.join(', ') || 'nessuno'}`);
+      lastMap = m;
+      document.getElementById('bPlus').className = (m & 0x1000) === 0 ? 'on' : '';
+      document.getElementById('bMinus').className = (m & 0x100) === 0 ? 'on' : '';
+    }
     return;
   }
   if (b[0] === 0x37) {
